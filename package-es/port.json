@@ -1,0 +1,36 @@
+{
+ "version": 4,
+ "name": "gunrunners-v1.2-es.zip",
+ "items": [
+  "Gunrunners.sh",
+  "gunrunners"
+ ],
+ "items_opt": null,
+ "attr": {
+  "title": "Gunrunners",
+  "porter": [
+   "Smok"
+  ],
+  "desc": "Gunrunners v1.2 ES (20-12-2026), game 0.11.7, fully translated to Spanish (menus, HUD, briefings, tips, voice subtitles and hints; recorded voices stay English), plus sustained-performance fixes for 1 GB handhelds. v1/v1.1 confirmed on RG40XX H/Knulli. Jump-n-shoot platformer like Duke Nukem II: 49 levels in 7 episodes, six runners plus editor, vehicles (tank, helicopter, hoverbike, submarine, spaceship, mech), bosses, bonus levels and secrets. Neon vector art baked with Cairo at startup, SDL2 renderer, synthesized music and sounds. Logical 1280x720 letterboxed to 640x360 on 4:3 screens. Gamepad: d-pad/left stick move, A jump/confirm, B fire/back, Y fire, X swap runner, right stick aim and fire, LB vehicle, LT next weapon, Select map, Start pause. No cloud saves (built without libcurl), local saves in conf/saves. Licence GPL-2.0-or-later, complete free game included.",
+  "inst": "Ready to run. Copy the zip to the PortMaster autoinstall folder.",
+  "genres": [
+   "platformer",
+   "shooter"
+  ],
+  "image": {
+   "covers": [
+    "cover.png"
+   ],
+   "screenshot": "screenshot.png",
+   "thumbnail": null,
+   "video": null
+  },
+  "rtr": true,
+  "exp": false,
+  "runtime": null,
+  "reqs": [],
+  "arch": [
+   "aarch64"
+  ]
+ }
+}

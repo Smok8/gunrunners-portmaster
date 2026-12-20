@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Gunrunners.sh</path>
+    <name>Gunrunners</name>
+    <desc>Gunrunners is a jump-n-shoot platformer like Duke Nukem II: 49 levels, six runners, vehicles and bosses, neon vector art. Complete game, letterboxed 640x360 on 4:3 screens, gamepad controls.</desc>
+    <releasedate>20261023T000000</releasedate>
+    <developer>snonux</developer>
+    <publisher>snonux</publisher>
+    <genre>Platformer</genre>
+    <players>1</players>
+    <image>./gunrunners/cover.png</image>
+  </game>
+</gameList>

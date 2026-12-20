@@ -1,0 +1,219 @@
+--- a/src/frontend/window_renderer.cpp
++++ b/src/frontend/window_renderer.cpp
+@@ -1,5 +1,8 @@
+ #include "frontend/window_renderer.hpp"
+ 
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
+ #include <utility>
+ 
+ namespace gr
+@@ -7,14 +10,34 @@
+ 
+ SDL_Renderer* makeWindowRenderer(SDL_Window* window)
+ {
+-  SDL_Renderer* r = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
++  // PortMaster A/B switches (env, default = upstream behaviour):
++  // GR_NO_VSYNC=1 drops PRESENTVSYNC (the loop still sleeps to the 60 Hz
++  // tick; tearing is the price) to tell a vsync-locked 30 fps on fbdev
++  // from a genuinely slow frame. GR_SCALE_NEAREST=1 makes the 1280x720
++  // -> 640x360 logical downscale nearest instead of linear.
++  const char* noVsync = std::getenv("GR_NO_VSYNC");
++  const char* nearest = std::getenv("GR_SCALE_NEAREST");
++  if (nearest && std::strcmp(nearest, "1") == 0)
++    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
++  Uint32 flags = SDL_RENDERER_ACCELERATED;
++  if (!noVsync || std::strcmp(noVsync, "1") != 0)
++    flags |= SDL_RENDERER_PRESENTVSYNC;
++  SDL_Renderer* r = SDL_CreateRenderer(window, -1, flags);
+   // Vsync keeps the picture free of tearing; the fallback renderer has
+   // none. Either way the loop paces itself to the 60 Hz ticks: see
+   // runFrames in main.cpp.
+   if (!r)
+     r = SDL_CreateRenderer(window, -1, 0);
+   if (r)
++  {
+     SDL_RenderSetLogicalSize(r, kScreenW, kScreenH);
++    // One line in the log: which backend actually runs (accelerated
++    // opengles2 vs the software fallback) decides where to look next.
++    SDL_RendererInfo info{};
++    if (SDL_GetRendererInfo(r, &info) == 0)
++      std::fprintf(stderr, "renderer: %s flags=0x%x maxTexture=%dx%d\n", info.name ? info.name : "?",
++        unsigned(info.flags), info.max_texture_width, info.max_texture_height);
++  }
+   return r;
+ }
+ 
+--- a/src/audio/render_queue.hpp
++++ b/src/audio/render_queue.hpp
+@@ -61,12 +61,21 @@
+ public:
+   using Render = std::function<std::unique_ptr<T>(const std::string&)>;
+ 
+-  RenderQueue(Render render, std::size_t keepReady, bool threaded = true)
++  // `onWorker`, if set, runs once on the worker thread as it starts
++  // (Audio lowers its priority there, as for the effects' bank: rendering
++  // a track is seconds of CPU and must not fight the game thread or heat
++  // a handheld); it must not throw.
++  RenderQueue(Render render, std::size_t keepReady, bool threaded = true,
++    std::function<void()> onWorker = {})
+     : mRender(std::move(render))
+     , mKeepReady(std::max<std::size_t>(1, keepReady))
+   {
+     if (threaded)
+-      mWorker = std::thread([this] { run(); });
++      mWorker = std::thread([this, onWorker = std::move(onWorker)] {
++        if (onWorker)
++          onWorker();
++        run();
++      });
+   }
+ 
+   // Stops the worker, waits for the render in progress (it can't be
+--- a/src/audio/audio.cpp
++++ b/src/audio/audio.cpp
+@@ -69,7 +69,7 @@
+   , mDeferWithoutDevice(deferWithoutDevice)
+   , mSfx([](std::size_t i) { return synth::makeSfx(Sfx(i)); }, std::size_t(Sfx::Count), kBackgroundRender,
+       &lowerThreadPriority)
+-  , mPreloads(mRenderTrack, kKeepPreloads, kBackgroundRender)
++  , mPreloads(mRenderTrack, kKeepPreloads, kBackgroundRender, &lowerThreadPriority)
+ {
+ }
+ 
+--- a/src/audio/audio.hpp
++++ b/src/audio/audio.hpp
+@@ -189,14 +189,26 @@
+   // without mMutex (keepTrack holds the lock for the tracks it frees, not
+   // for this), and the mixer never reads it.
+   std::vector<std::string> mTrackOrder;
++#ifdef GR_PORTMASTER
++  // 1 GB handheld, GPU sharing the same RAM: a track is ~12-15 MB, so
++  // 10 cached + 8 preloaded could pin ~250 MB as a session goes on.
++  // Fewer kept means a revisited track re-renders in the background
++  // (the playing music carries on meanwhile), never a stall.
++  static constexpr std::size_t kKeepTracks = 4;
++#else
+   static constexpr std::size_t kKeepTracks = 10;
++#endif
+   // Finished preloads not played yet, at ~12 MB each (~100 MB at most).
+   // A level's own track is claimed as it starts; what it preloads beyond
+   // that is at most its 3 variants (the club's chiptune, the cab's cover,
+   // Level 35's waltz) and 4 '@' layers (the fifth plays from the start),
+   // 7 even if one level had both, so 8 holds a level's whole set. Stale
+   // ones go first, then the oldest.
++#ifdef GR_PORTMASTER
++  static constexpr std::size_t kKeepPreloads = 4; // see kKeepTracks
++#else
+   static constexpr std::size_t kKeepPreloads = 8;
++#endif
+   RenderQueue<Track> mPreloads;
+   std::unordered_map<std::string, std::vector<float>> mNamed;
+   const Track* mTrack = nullptr; // what is playing
+--- a/src/frontend/game.cpp
++++ b/src/frontend/game.cpp
+@@ -6,6 +6,8 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <cstdlib>
++#include <cstring>
+ #include <initializer_list>
+ 
+ namespace gr
+@@ -231,6 +233,19 @@
+ 
+ void Game::startLevel()
+ {
++#ifdef GR_PORTMASTER
++  // Art::styled caches every styled enemy and level set piece baked so
++  // far, with no eviction: across a session of levels it only grows
++  // (hundreds of textures on a 1 GB handheld). A level start is the one
++  // moment nothing holds a reference into it (draws use it within the
++  // frame), so drop it and let this level bake its own again; the cost
++  // is the same first-draw baking a new level already pays, and on a
++  // wipeout restart of the same level. GR_KEEP_STYLED=1 restores the
++  // upstream keep-everything behaviour for A/B tests.
++  const char* keepStyled = std::getenv("GR_KEEP_STYLED");
++  if (mArt && (!keepStyled || std::strcmp(keepStyled, "1") != 0))
++    mArt->styled.clear();
++#endif
+   mWorld = std::make_unique<World>(mLevel, mCursor, theme(), *mArt);
+   prepareWorld(*mWorld);
+   mLevelRunner = mCursor;
+@@ -637,6 +652,27 @@
+ 
+ void Game::render()
+ {
++#ifdef GR_PORTMASTER
++  // One log line every 10 s (GR_FPS_LOG=0 silences it): rendered fps and
++  // the text-cache size, so a sustained slowdown on the handheld leaves
++  // numbers in log.txt instead of impressions. Negligible I/O.
++  {
++    static Uint32 fpsStart = SDL_GetTicks();
++    static int fpsFrames = 0;
++    static const bool fpsLog = [] {
++      const char* v = std::getenv("GR_FPS_LOG");
++      return !v || std::strcmp(v, "0") != 0;
++    }();
++    if (fpsLog && ++fpsFrames >= 60 && SDL_GetTicks() - fpsStart >= 10000)
++    {
++      std::fprintf(stderr, "perf: %.1f fps, textCache=%zu, styled=%zu\n",
++        fpsFrames * 1000.0 / double(SDL_GetTicks() - fpsStart), mRenderer.textCacheSize(),
++        mArt ? mArt->styled.size() : std::size_t(0));
++      fpsStart = SDL_GetTicks();
++      fpsFrames = 0;
++    }
++  }
++#endif
+   clearTapTargets();
+   mRenderer.beginFrame();
+   mRenderer.clear(rgb(0, 0, 0));
+--- a/src/assets/art.cpp
++++ b/src/assets/art.cpp
+@@ -1322,7 +1322,13 @@
+   {
+     // Baking a runner is not cheap and its textures are big: keep the few
+     // used last.
++#ifdef GR_PORTMASTER
++    // Each baked runner is ~25 sprites x2 facings of 240x256 (~12 MB);
++    // 8 of them is ~100 MB on a 1 GB handheld. Keep the current few.
++    while (mRunners.size() >= 3)
++#else
+     while (mRunners.size() >= 8)
++#endif
+     {
+       auto oldest = mRunners.begin();
+       for (auto j = mRunners.begin(); j != mRunners.end(); ++j)
+--- a/src/render/renderer.hpp
++++ b/src/render/renderer.hpp
+@@ -304,8 +304,15 @@
+   // The cache bound: beginFrame evicts down to kTextCacheKeep strings once
+   // there are more than kTextCacheMax, oldest first, and never a string drawn
+   // in the previous frame (it is likely on screen again).
++#ifdef GR_PORTMASTER
++  // Fewer pinned string textures on a 1 GB handheld; a screenful of HUD
++  // and messages is well under this, menus re-rasterize on return.
++  static constexpr std::size_t kTextCacheMax = 200;
++  static constexpr std::size_t kTextCacheKeep = 150;
++#else
+   static constexpr std::size_t kTextCacheMax = 400;
+   static constexpr std::size_t kTextCacheKeep = 300;
++#endif
+   // A GPU device reset (an Android context loss) empties the cache at once
+   // (dropTextures), its textures being dead from then on.
+   // Introspection for tests; neither marks a string as used.
+--- a/src/game/world.cpp
++++ b/src/game/world.cpp
+@@ -2081,6 +2081,10 @@
+ {
+   if (mSimulation)
+     return;
++  // Bound the additive-glow draws a pile-up of bursts can queue in one
++  // frame; particles live at most 32 ticks, so this only trims peaks.
++  if (mParticles.size() > 512)
++    count = std::min(count, 4);
+   for (int i = 0; i < count; ++i)
+   {
+     Particle p;

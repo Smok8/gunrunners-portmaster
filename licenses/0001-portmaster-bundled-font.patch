@@ -1,0 +1,18 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index 62082ba..a24e42e 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1009,6 +1009,13 @@ int main(int argc, char** argv)
+   loadGameFont("/data/fonts/DejaVuSans-Bold.ttf");
+   // Phones and tablets get the on-screen gamepad, as on Android.
+   o.touch = o.touch || EM_ASM_INT({ return navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches; });
++#endif
++#ifdef GR_PORTMASTER
++  // PortMaster: no fontconfig on the handheld; load the bundled TTF
++  // through Cairo/FreeType like the Android build does.
++  if (o.game.dataDir.empty())
++    o.game.dataDir = defaultDataDir();
++  loadGameFont((o.game.dataDir + "/fonts/DejaVuSans-Bold.ttf").c_str());
+ #endif
+   o.game.touch = o.touch;
+   try

@@ -8,10 +8,10 @@ Plataformas *jump-n-shoot* lateral estilo Duke Nukem II, hecho hoy: arte vectori
 
 Capturas reales del port (edición ES salvo la última). En pantalla 4:3 se ve a 640×360 con bandas negras, porque el juego es 16:9 de diseño. Pulsa una miniatura para verla a tamaño completo.
 
-| [<img src="screenshots/screenshot-1.png" width="260" alt="Gameplay ES">](screenshots/screenshot-1.png) | [<img src="screenshots/screenshot-2.png" width="260" alt="Menú ES">](screenshots/screenshot-2.png) | [<img src="screenshots/screenshot-3.png" width="260" alt="Briefing ES">](screenshots/screenshot-3.png) |
-| Gameplay ES | Menú ES | Briefing ES |
-| [<img src="screenshots/screenshot-4.png" width="260" alt="Subtítulos y ayudas ES">](screenshots/screenshot-4.png) | [<img src="screenshots/screenshot-5.png" width="260" alt="Gameplay EN">](screenshots/screenshot-5.png) |  |
-| Subtítulos y ayudas ES | Gameplay EN |  |
+|  |  |  |
+| :---: | :---: | :---: |
+| <a href="screenshots/screenshot-1.png"><img src="screenshots/screenshot-1.png" width="260" alt="Gameplay ES"></a><br>Gameplay ES | <a href="screenshots/screenshot-2.png"><img src="screenshots/screenshot-2.png" width="260" alt="Menú ES"></a><br>Menú ES | <a href="screenshots/screenshot-3.png"><img src="screenshots/screenshot-3.png" width="260" alt="Briefing ES"></a><br>Briefing ES |
+| <a href="screenshots/screenshot-4.png"><img src="screenshots/screenshot-4.png" width="260" alt="Subtítulos y ayudas ES"></a><br>Subtítulos y ayudas ES | <a href="screenshots/screenshot-5.png"><img src="screenshots/screenshot-5.png" width="260" alt="Gameplay EN"></a><br>Gameplay EN |  |
 
 ## ✨ Qué trae
 
